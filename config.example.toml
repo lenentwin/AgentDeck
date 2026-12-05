@@ -1,0 +1,34 @@
+# Copy to the path shown by agentdeck --paths.
+# Relative paths are relative to this config file.
+
+# codex = '/usr/local/bin/codex'
+# opencode = '/usr/local/bin/opencode'
+
+[local]
+ollama = "http://127.0.0.1:11434"
+lm_studio = "http://127.0.0.1:1234"
+
+[voice]
+# executable = '/usr/local/bin/whisper-cli'
+# model = 'voice/ggml-base.bin'
+language = "auto"
+
+[theme]
+background = "#111820"
+panel = "#1d2834"
+text = "#e5edf6"
+muted = "#a1b2c5"
+accent = "#8ed4f3"
+amber = "#f5c087"
+motion = true
+
+[keys]
+palette = "F1"
+voice = "F7"
+quit = "Ctrl+Q"
+
+# A command appears in the palette and requires confirmation before every launch.
+# The first item is an absolute path. Additional items are literal arguments.
+# [commands]
+# "Build project" = ["/usr/bin/cargo", "build", "--locked"]
+

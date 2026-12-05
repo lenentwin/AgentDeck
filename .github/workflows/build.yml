@@ -1,0 +1,84 @@
+name: Build and test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            package: windows-x64
+            binary: target/release/agentdeck.exe
+          - runner: ubuntu-24.04
+            package: linux-x86_64
+            binary: target/release/agentdeck
+          - runner: ubuntu-24.04-arm
+            package: linux-arm64
+            binary: target/release/agentdeck
+          - runner: macos-15-intel
+            package: macos-intel
+            binary: target/release/agentdeck
+          - runner: macos-15
+            package: macos-apple-silicon
+            binary: target/release/agentdeck
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config
+      - name: Select stable Rust
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+      - name: Validate source
+        run: |
+          cargo +stable fmt --all --check
+          cargo +stable clippy --locked --all-targets -- -D warnings
+          cargo +stable test --locked
+      - name: Build native release
+        shell: pwsh
+        run: ./scripts/Build-Release.ps1
+      - name: Smoke test
+        run: ./${{ matrix.binary }} --version
+      - name: Prepare release directory
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item '${{ matrix.binary }}', LICENSE, README.md, config.example.toml -Destination dist
+          Copy-Item docs -Recurse -Destination dist
+      - name: Create Unix archive
+        if: runner.os != 'Windows'
+        shell: bash
+        run: tar -czf "dist/agentdeck-${{ matrix.package }}.tar.gz" -C dist agentdeck LICENSE README.md config.example.toml docs
+      - name: Create Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'nsis.zip'
+          Invoke-WebRequest 'https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.13/nsis-3.13.zip' -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne 'ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8') { throw 'NSIS checksum mismatch' }
+          Expand-Archive $archive (Join-Path $env:RUNNER_TEMP 'nsis')
+          $voiceHome = Join-Path $env:RUNNER_TEMP 'agentdeck-voice'
+          & ./scripts/Install-Whisper.ps1 -AgentDeckHome $voiceHome
+          $whisperDir = Join-Path $voiceHome 'voice'
+          & ./scripts/Build-Installer.ps1 -MakeNsis (Join-Path $env:RUNNER_TEMP 'nsis/nsis-3.13/makensis.exe') -WhisperDir $whisperDir
+          Copy-Item scripts/Install-Whisper.ps1 dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: agentdeck-${{ matrix.package }}
+          path: |
+            dist/*.tar.gz
+            dist/*.exe
+            dist/Install-Whisper.ps1
+          if-no-files-found: error
